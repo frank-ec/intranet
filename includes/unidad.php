@@ -2,7 +2,7 @@
 
 require_once __DIR__ . '/db.php';
 
-const UNIDAD_POR_DEFECTO = 'Hospital Básico Cayambe';
+const UNIDAD_POR_DEFECTO = 'CS Tabacundo';
 
 /** Nombre de la única unidad operativa que sirve este sitio. */
 function obtener_unidad_actual(PDO $pdo): string {

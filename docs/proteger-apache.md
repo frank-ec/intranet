@@ -40,7 +40,29 @@ curl -s -o /dev/null -w '%{http_code}\n' http://localhost/intranet/db/intranet.s
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost/intranet/.git/HEAD
 ```
 
+### Permisos de despliegue
+
+Apache corre como `www-data` y PHP necesita escribir solo en tres sitios. Desde la carpeta de la intranet:
+
+```bash
+cd /var/www/html/intranet
+# Código: propietario el usuario de despliegue, grupo www-data (PHP solo lee)
+sudo chown -R msp:www-data .
+# Subidas del panel: PHP debe escribir; setgid para que los archivos nuevos hereden el grupo
+sudo chmod 2775 img/uploads
+```
+
+`msp` es el usuario de despliegue de este servidor; cámbielo si el suyo es otro. No use `777` en `img/uploads/` ni en la base de datos: cualquier proceso local podría modificar o reemplazar los archivos.
+
 ## 2. Crear el archivo de configuración
+
+Antes de crearlo, revise si ya existe:
+
+```bash
+ls -l /etc/apache2/conf-available/intranet-proteger.conf 2>/dev/null && cat /etc/apache2/conf-available/intranet-proteger.conf
+```
+
+Si existe **y contiene un `<VirtualHost>`**, no lo sobrescriba: ese bloque define un sitio y no debe estar en el archivo de protección. Respáldelo y mueva el `VirtualHost` a `/etc/apache2/sites-available/` antes de continuar. El archivo de esta guía solo debe contener bloques `<Directory>`, `<DirectoryMatch>` y `<FilesMatch>`.
 
 ```bash
 sudo nano /etc/apache2/conf-available/intranet-proteger.conf
@@ -69,7 +91,7 @@ Pegue este contenido (ajuste la ruta si es distinta):
 # Imágenes subidas desde el panel: sin listado y sin ejecutar PHP
 <Directory /var/www/html/intranet/img/uploads>
     Options -Indexes
-    <FilesMatch "\.(php|phtml|phar)$">
+    <FilesMatch "(?i)\.(php\d?|phtml|phar)$">
         Require all denied
     </FilesMatch>
 </Directory>
@@ -95,6 +117,8 @@ sudo apache2ctl configtest
 `configtest` debe responder `Syntax OK`. Si da error, **no recargue**: revise el archivo (suele ser una ruta mal escrita).
 
 ```bash
+# Debe dar más de 0: confirma que el archivo activo tiene reglas y no solo un VirtualHost
+grep -c 'Require all denied' /etc/apache2/conf-enabled/intranet-proteger.conf
 sudo systemctl reload apache2
 ```
 
@@ -103,7 +127,7 @@ sudo systemctl reload apache2
 Todas estas rutas deben dar **403** (o 404):
 
 ```bash
-for u in db/intranet.sqlite db/schema.sql db/ includes/db.php includes/ .git/HEAD .git/config img/uploads/; do
+for u in db/intranet.sqlite db/schema.sql db/ includes/db.php includes/ .git/HEAD .git/config docs/proteger-apache.md img/uploads/; do
   echo -n "$u -> "; curl -s -o /dev/null -w '%{http_code}\n' "http://localhost/intranet/$u"
 done
 ```
@@ -158,6 +182,7 @@ Pruebe también en el navegador: portada, una tarjeta con ícono, el login de `a
 | Todo da 403, incluida la portada | Ruta equivocada en un `<Directory>` | Revise `RUTA` en el paso 1 y el archivo |
 | Las imágenes subidas no se ven | `Require all denied` se aplicó a `uploads/` entero | Debe bloquearse solo `*.php`, como en el paso 2 |
 | Sigue dando 200 tras recargar | La configuración no está activa | `ls /etc/apache2/conf-enabled/` debe mostrar `intranet-proteger.conf` |
+| Sigue dando 200 y el archivo está activo | El archivo contiene un `<VirtualHost>` y no reglas `<Directory>` | `grep -c 'Require all denied' /etc/apache2/conf-enabled/intranet-proteger.conf` debe dar más de 0; corrija el archivo según el paso 2 |
 | El login del admin falla tras el cambio | La sesión de PHP no se ve afectada; revise permisos | `sudo tail /var/log/apache2/error.log` |
 
 ## Recomendación adicional
@@ -171,5 +196,7 @@ sudo chown -R msp:www-data /var/www/intranet-data
 sudo chmod 770 /var/www/intranet-data
 sudo chmod 660 /var/www/intranet-data/intranet.sqlite
 ```
+
+Compruebe con `ls -l /var/www/intranet-data/` que el archivo es `msp www-data` con `-rw-rw----`. Si pertenece a `root` o tiene permisos abiertos (por ejemplo `777`), corríjalo con los comandos anteriores: una base escribible por todos puede ser alterada por cualquier usuario local.
 
 Compruebe que la intranet y el panel funcionan y luego borre la copia antigua (`rm /var/www/html/intranet/db/intranet.sqlite`). La carpeta debe ser escribible por el grupo `www-data` porque SQLite crea archivos temporales junto a la base.

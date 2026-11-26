@@ -4,7 +4,7 @@
 	<link rel="stylesheet" href="css/estiloseguros.css">
 	<main>
 		<section class="panel" style="flex: 1 1 100%;">
-			<h2 class="text-center">Google Docs Online: Hojas de Cálculo, Formularios</h2>
+			<h2 class="text-center">Hojas de Cálculo, Formularios, Impresoras</h2>
 
 			<div class="link-list">
 				<?php render_lista_pagina($contenido) ?>
